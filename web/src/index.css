@@ -1,0 +1,69 @@
+:root {
+  --color-deep: #0c1929;
+  --color-primary: #1a365d;
+  --color-mid: #2c5282;
+  --color-accent: #c4903a;
+  --color-accent-hover: #a67c2e;
+  --color-light: #f7f9fc;
+  --color-white: #ffffff;
+  --color-text: #1a202c;
+  --color-text-muted: #4a5568;
+  --font-serif: 'Noto Serif TC', 'Times New Roman', serif;
+  --font-sans: 'Noto Sans TC', -apple-system, sans-serif;
+  --shadow-sm: 0 1px 3px rgba(12, 25, 41, 0.08);
+  --shadow: 0 4px 12px rgba(12, 25, 41, 0.1);
+  --shadow-lg: 0 10px 40px rgba(12, 25, 41, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-white);
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+input, select, textarea {
+  font-family: inherit;
+}
+
+.councilor-intro h2 {
+  font-size: 1.35rem;
+  margin: 2rem 0 1rem;
+  color: var(--color-deep);
+}
+.councilor-intro h3 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.75rem;
+  color: var(--color-primary);
+}
+.councilor-intro ul {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.5rem;
+}
+.councilor-intro li {
+  margin-bottom: 0.25rem;
+}
+.councilor-intro p {
+  margin-bottom: 1rem;
+}

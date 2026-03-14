@@ -1,0 +1,519 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 使用者與權限 ============
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  name          String
+  phone         String?
+  avatarUrl     String?   @map("avatar_url")
+  isActive      Boolean   @default(true) @map("is_active")
+  lastLoginAt   DateTime? @map("last_login_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  userRoles      UserRole[]
+  userPermissions UserPermission[]
+  postsAuthored  Post[]            @relation("PostAuthor")
+  petitionsAssigned Petition[]    @relation("PetitionAssignee")
+  petitionComments PetitionComment[]
+  petitionLogs  PetitionLog[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+  mediaUploaded Media[]
+  pagesUpdated  Page[]            @relation("PageUpdatedBy")
+  consentRecordsUpdated ConsentRecord[] @relation("ConsentUpdatedBy")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model UserRole {
+  id        Int      @id @default(autoincrement())
+  userId    String   @map("user_id")
+  roleId    Int      @map("role_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model Permission {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  module    String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  rolePermissions  RolePermission[]
+  userPermissions  UserPermission[]
+}
+
+model RolePermission {
+  id           Int  @id @default(autoincrement())
+  roleId       Int  @map("role_id")
+  permissionId Int  @map("permission_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserPermission {
+  id           Int  @id @default(autoincrement())
+  userId       String @map("user_id")
+  permissionId Int   @map("permission_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId])
+  @@map("user_permissions")
+}
+
+model LoginLog {
+  id        Int       @id @default(autoincrement())
+  email     String    @db.VarChar(255)
+  userId    String?   @map("user_id")
+  success   Boolean
+  ipAddress String?   @map("ip_address") @db.VarChar(45)
+  userAgent String?   @map("user_agent") @db.VarChar(500)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email])
+  @@index([createdAt])
+  @@map("login_logs")
+}
+
+model LoginLock {
+  id          Int       @id @default(autoincrement())
+  email       String    @unique @db.VarChar(255)
+  failCount   Int       @default(0) @map("fail_count")
+  lockedUntil DateTime? @map("locked_until")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("login_locks")
+}
+
+// ============ 文章 ============
+model PostType {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  posts Post[]
+}
+
+enum PostStatus {
+  draft
+  pending
+  published
+  archived
+}
+
+model Post {
+  id             Int        @id @default(autoincrement())
+  postTypeId     Int        @map("post_type_id")
+  title          String
+  slug           String     @unique
+  content        String     @db.Text
+  excerpt        String?    @db.Text
+  coverMediaId   Int?       @map("cover_media_id")
+  authorId       String     @map("author_id")
+  status         PostStatus @default(draft)
+  publishedAt    DateTime?  @map("published_at")
+  sortOrder      Int        @default(0) @map("sort_order")
+  viewCount      Int        @default(0) @map("view_count")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+
+  postType   PostType  @relation(fields: [postTypeId], references: [id])
+  author     User      @relation("PostAuthor", fields: [authorId], references: [id])
+  coverMedia Media?    @relation("PostCover", fields: [coverMediaId], references: [id])
+  postMedia  PostMedia[]
+
+  @@index([status, publishedAt])
+  @@index([postTypeId])
+  @@map("posts")
+}
+
+model PostMedia {
+  id        Int  @id @default(autoincrement())
+  postId    Int  @map("post_id")
+  mediaId   Int  @map("media_id")
+  sortOrder Int  @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post  Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, mediaId])
+  @@map("post_media")
+}
+
+// ============ 頁面 ============
+model Page {
+  id              Int      @id @default(autoincrement())
+  code            String   @unique
+  name            String
+  content         String?  @db.Text
+  metaTitle       String?  @map("meta_title")
+  metaDescription String?  @db.Text @map("meta_description")
+  isPublished     Boolean  @default(true) @map("is_published")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  updatedById     String?  @map("updated_by_id")
+
+  updatedBy   User?          @relation("PageUpdatedBy", fields: [updatedById], references: [id])
+  sections    PageSection[]
+}
+
+model PageSection {
+  id          Int      @id @default(autoincrement())
+  pageCode    String   @map("page_code")
+  sectionKey  String   @map("section_key")
+  content     String?  @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  isVisible   Boolean  @default(true) @map("is_visible")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedById String?  @map("updated_by_id")
+
+  page Page @relation(fields: [pageCode], references: [code], onDelete: Cascade)
+
+  @@unique([pageCode, sectionKey])
+  @@map("page_sections")
+}
+
+// ============ 媒體 ============
+model MediaAlbum {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?  @db.Text
+  coverMediaId Int?    @map("cover_media_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  media Media[]
+}
+
+model Media {
+  id          Int       @id @default(autoincrement())
+  albumId     Int?      @map("album_id")
+  fileName    String    @map("file_name")
+  filePath    String    @map("file_path")
+  fileType    String    @map("file_type")
+  fileSize    BigInt    @map("file_size")
+  mimeType    String    @map("mime_type")
+  altText     String?   @map("alt_text")
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  album              MediaAlbum?         @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  uploadedBy         User?               @relation(fields: [uploadedById], references: [id])
+  postCover          Post[]              @relation("PostCover")
+  postMedia          PostMedia[]
+  petitionAttachments PetitionAttachment[]
+}
+
+// ============ 陳情案件 ============
+model PetitionCategory {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  isSystem  Boolean  @default(false) @map("is_system")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  petitions Petition[]
+}
+
+enum PetitionStatus {
+  received
+  pending_contact
+  in_progress
+  pending_supplement
+  forwarded
+  closed
+  rejected
+}
+
+enum PetitionSource {
+  web
+  line
+}
+
+model Petition {
+  id               Int            @id @default(autoincrement())
+  caseNumber       String         @unique @map("case_number")
+  queryPassword    String         @default("") @map("query_password")
+  categoryId       Int            @map("category_id")
+  status           PetitionStatus @default(received)
+  district         String?
+  petitionerName   String         @map("petitioner_name")
+  petitionerPhone  String         @map("petitioner_phone")
+  petitionerEmail  String         @map("petitioner_email")
+  petitionerAddress String?       @map("petitioner_address")
+  description      String         @db.Text
+  assigneeId       String?        @map("assignee_id")
+  source           PetitionSource @default(web)
+  lineUserId       String?        @map("line_user_id")
+  consentAccepted  Boolean        @default(false) @map("consent_accepted")
+  consentAt        DateTime?      @map("consent_at")
+  receivedAt       DateTime?      @map("received_at")
+  contactedAt      DateTime?      @map("contacted_at")
+  closedAt         DateTime?      @map("closed_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  category       PetitionCategory    @relation(fields: [categoryId], references: [id])
+  assignee       User?               @relation("PetitionAssignee", fields: [assigneeId], references: [id])
+  comments       PetitionComment[]
+  attachments    PetitionAttachment[]
+  logs           PetitionLog[]
+  consentRecords ConsentRecord[]
+
+  @@index([status, createdAt])
+  @@index([assigneeId])
+  @@index([categoryId])
+  @@map("petitions")
+}
+
+enum PetitionCommentType {
+  internal
+  reply
+}
+
+model PetitionComment {
+  id                    Int                @id @default(autoincrement())
+  petitionId            Int                @map("petition_id")
+  type                  PetitionCommentType
+  content               String             @db.Text
+  authorId              String             @map("author_id")
+  isVisibleToPetitioner Boolean            @default(false) @map("is_visible_to_petitioner")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+
+  petition    Petition            @relation(fields: [petitionId], references: [id], onDelete: Cascade)
+  author      User                @relation(fields: [authorId], references: [id])
+  attachments PetitionAttachment[]
+}
+
+enum PetitionAttachmentUploader {
+  petitioner
+  staff
+}
+
+model PetitionAttachment {
+  id             Int                        @id @default(autoincrement())
+  petitionId     Int                        @map("petition_id")
+  commentId      Int?                       @map("comment_id")
+  mediaId        Int                        @map("media_id")
+  uploadedByType PetitionAttachmentUploader @map("uploaded_by_type")
+  uploadedById   String?                    @map("uploaded_by_id")
+  createdAt      DateTime                  @default(now()) @map("created_at")
+
+  petition   Petition         @relation(fields: [petitionId], references: [id], onDelete: Cascade)
+  comment    PetitionComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  media      Media            @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+}
+
+model PetitionLog {
+  id         Int      @id @default(autoincrement())
+  petitionId Int      @map("petition_id")
+  action     String
+  oldValue   Json?    @map("old_value")
+  newValue   Json?    @map("new_value")
+  actorId    String   @map("actor_id")
+  remark     String?  @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  petition Petition @relation(fields: [petitionId], references: [id], onDelete: Cascade)
+  actor    User     @relation(fields: [actorId], references: [id])
+}
+
+// ============ FAQ ============
+model Faq {
+  id          Int      @id @default(autoincrement())
+  question    String   @db.VarChar(500)
+  answer      String   @db.Text
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("faqs")
+}
+
+// ============ 通知 ============
+model Notification {
+  id             Int      @id @default(autoincrement())
+  userId         String   @map("user_id")
+  type           String
+  title          String
+  content        String?  @db.Text
+  link           String?  @db.VarChar(500)
+  referenceType  String?  @map("reference_type")
+  referenceId    Int?     @map("reference_id")
+  channels       Json?    // ["email","line","in_app"]
+  isRead         Boolean  @default(false) @map("is_read")
+  readAt         DateTime? @map("read_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model NotificationSetting {
+  id             Int      @id @default(autoincrement())
+  userId         String   @map("user_id")
+  eventType      String   @map("event_type")
+  emailEnabled   Boolean  @default(true) @map("email_enabled")
+  lineEnabled    Boolean  @default(true) @map("line_enabled")
+  inAppEnabled   Boolean  @default(true) @map("in_app_enabled")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, eventType])
+  @@map("notification_settings")
+}
+
+// ============ 稽核 ============
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  userId     String   @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   Int?     @map("entity_id")
+  oldData    Json?    @map("old_data")
+  newData    Json?    @map("new_data")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  userAgent  String?  @map("user_agent") @db.VarChar(500)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ============ 議員主資料（一筆對應全站） ============
+model Councilor {
+  id                 Int      @id @default(autoincrement())
+  name               String   @map("name")
+  district           String?  @map("district")
+  party              String?  @map("party")
+  tagline            String?  @db.VarChar(200) @map("tagline")
+  photoUrl           String?  @db.VarChar(500) @map("photo_url")
+  aboutContent       String?  @db.Text @map("about_content")
+  serviceOfficeName  String?  @db.VarChar(200) @map("service_office_name")
+  serviceAddress     String?  @db.VarChar(500) @map("service_address")
+  servicePhone       String?  @db.VarChar(50) @map("service_phone")
+  serviceEmail       String?  @db.VarChar(100) @map("service_email")
+  contactContent     String?  @db.Text @map("contact_content")
+  sortOrder          Int      @default(0) @map("sort_order")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("councilors")
+}
+
+// ============ 網站設定 ============
+model SiteSetting {
+  id          Int      @id @default(autoincrement())
+  key         String   @unique
+  value       String?  @db.Text
+  type        String   @db.VarChar(20)
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  updatedById String?  @map("updated_by_id")
+
+  @@map("site_settings")
+}
+
+model HomeBlock {
+  id        Int      @id @default(autoincrement())
+  blockKey  String   @unique @map("block_key")
+  name      String
+  isVisible Boolean  @default(true) @map("is_visible")
+  sortOrder Int      @default(0) @map("sort_order")
+  config    Json?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("home_blocks")
+}
+
+// ============ LINE ============
+model LineBinding {
+  id             Int       @id @default(autoincrement())
+  lineUserId     String    @unique @map("line_user_id")
+  displayName    String?   @map("display_name")
+  lastMessageAt  DateTime? @map("last_message_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("line_bindings")
+}
+
+model LineEvent {
+  id            Int      @id @default(autoincrement())
+  lineUserId    String   @map("line_user_id")
+  eventType     String   @map("event_type")
+  rawPayload    Json     @map("raw_payload")
+  responseSent  Boolean  @default(false) @map("response_sent")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([lineUserId])
+  @@map("line_events")
+}
+
+// ============ 個資同意 ============
+model ConsentRecord {
+  id          Int      @id @default(autoincrement())
+  petitionId  Int      @map("petition_id")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.VarChar(500)
+  consentText String   @db.Text @map("consent_text")
+  consentedAt DateTime @default(now()) @map("consented_at")
+  updatedById String?  @map("updated_by_id")
+
+  petition  Petition @relation(fields: [petitionId], references: [id], onDelete: Cascade)
+  updatedBy User?    @relation("ConsentUpdatedBy", fields: [updatedById], references: [id])
+
+  @@map("consent_records")
+}
